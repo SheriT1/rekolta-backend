@@ -73,10 +73,34 @@ export class PurchaseRequestsService {
       return tx.purchase_requests.findUnique({ where: { id: requestId } });
     });
   }
-  async findMine(userId: string) {
-    const restaurant = await this.restaurant(userId);
-    return this.prisma.purchase_requests.findMany({ where: { restaurant_id: restaurant.id }, include: { product_listings: { select: { id: true, name: true, unit: true, producer_profiles: { select: { business_name: true, city: true } } } } }, orderBy: { created_at: 'desc' } });
-  }
+ async findMine(userId: string) {
+  const restaurant = await this.restaurant(userId);
+
+  return this.prisma.purchase_requests.findMany({
+    where: {
+      restaurant_id: restaurant.id,
+    },
+    include: {
+      product_listings: {
+        select: {
+          id: true,
+          name: true,
+          unit: true,
+          producer_profiles: {
+            select: {
+              business_name: true,
+              city: true,
+            },
+          },
+        },
+      },
+      fulfilment_arrangements: true,
+    },
+    orderBy: {
+      created_at: 'desc',
+    },
+  });
+}
   async findReceived(userId: string) {
     const producer = await this.producer(userId);
     return this.prisma.purchase_requests.findMany({ where: { product_listings: { producer_id: producer.id } }, include: { product_listings: { select: { id: true, name: true, unit: true } }, restaurant_profiles: { select: { restaurant_name: true, city: true } } }, orderBy: { created_at: 'desc' } });
