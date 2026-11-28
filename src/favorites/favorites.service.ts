@@ -68,41 +68,46 @@ export class FavoritesService {
     );
   }
 
-  async add(userId: string, productId: string) {
-    const restaurantId = await this.getRestaurantId(userId);
+async add(userId: string, productId: string) {
+  const restaurantId = await this.getRestaurantId(userId);
 
-    const product =
-      await this.prisma.product_listings.findFirst({
-        where: {
-          id: productId,
-          is_active: true,
-          is_hidden: false,
-          available_quantity: { gt: 0 },
-        },
-        select: { id: true },
-      });
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
 
-    if (!product) {
-      throw new NotFoundException(
-        'Product is not available.',
-      );
-    }
-
-    await this.prisma.favorites.createMany({
-      data: [
-        {
-          restaurant_id: restaurantId,
-          product_listing_id: productId,
-        },
-      ],
-      skipDuplicates: true,
+  const product =
+    await this.prisma.product_listings.findFirst({
+      where: {
+        id: productId,
+        is_active: true,
+        is_hidden: false,
+        available_quantity: { gt: 0 },
+        available_from: { lte: today },
+        available_until: { gte: today },
+      },
+      select: { id: true },
     });
 
-    return {
-      message: 'Product added to favorites.',
-      isFavorite: true,
-    };
+  if (!product) {
+    throw new NotFoundException(
+      'Product is not available.',
+    );
   }
+
+  await this.prisma.favorites.createMany({
+    data: [
+      {
+        restaurant_id: restaurantId,
+        product_listing_id: productId,
+      },
+    ],
+    skipDuplicates: true,
+  });
+
+  return {
+    message: 'Product added to favorites.',
+    isFavorite: true,
+  };
+}
 
   async remove(userId: string, productId: string) {
     const restaurantId = await this.getRestaurantId(userId);
