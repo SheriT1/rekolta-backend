@@ -20,12 +20,17 @@ export class ProductsService {
   ) {}
 
  // PUBLIC: Get all available products with their categories
-async findAll() {
+  async findAll() {
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+
   return this.prisma.product_listings.findMany({
     where: {
       is_active: true,
       is_hidden: false,
       available_quantity: { gt: 0 },
+      available_from: { lte: today },
+      available_until: { gte: today },
     },
 include: {
   categories: {
@@ -53,14 +58,19 @@ include: {
 }
 
   // PUBLIC: Get a single available product with images and producer
-  async findOne(productId: string) {
-    const product = await this.prisma.product_listings.findFirst({
-      where: {
-        id: productId,
-        is_active: true,
-        is_hidden: false,
-        available_quantity: { gt: 0 },
-      },
+        async findOne(productId: string) {
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+
+  const product = await this.prisma.product_listings.findFirst({
+    where: {
+      id: productId,
+      is_active: true,
+      is_hidden: false,
+      available_quantity: { gt: 0 },
+      available_from: { lte: today },
+      available_until: { gte: today },
+    },
       include: {
         categories: {
           select: {
