@@ -82,6 +82,7 @@ include: {
           select: {
             business_name: true,
             city: true,
+            description: true,
           },
         },
         product_images: {
