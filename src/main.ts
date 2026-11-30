@@ -10,10 +10,14 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   // Allow the React frontend to send authentication cookies
- app.enableCors({
+app.enableCors({
   origin: [
     'http://localhost:5173',
+    'http://localhost:5174',
     'http://192.168.18.17:5173',
+    ...(process.env.FRONTEND_URL
+      ? [process.env.FRONTEND_URL]
+      : []),
   ],
   credentials: true,
 });
