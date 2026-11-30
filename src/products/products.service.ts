@@ -1,4 +1,3 @@
-
 import {
   BadRequestException,
   ForbiddenException,
@@ -6,6 +5,7 @@ import {
   NotFoundException,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
+import { v2 as cloudinary } from 'cloudinary';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -18,6 +18,59 @@ export class ProductsService {
   constructor(
     private readonly prisma: PrismaService,
   ) {}
+
+  private getCloudinary() {
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+    const apiKey = process.env.CLOUDINARY_API_KEY;
+    const apiSecret = process.env.CLOUDINARY_API_SECRET;
+
+    if (!cloudName || !apiKey || !apiSecret) {
+      throw new Error('Cloudinary configuration is missing.');
+    }
+
+    cloudinary.config({
+      cloud_name: cloudName,
+      api_key: apiKey,
+      api_secret: apiSecret,
+      secure: true,
+    });
+    return cloudinary;
+  }
+
+  private uploadToCloudinary(buffer: Buffer) {
+    return new Promise<string>((resolve, reject) => {
+      this.getCloudinary().uploader.upload_stream(
+        {
+          resource_type: 'image',
+          public_id: `rekolta/products/${randomUUID()}`,
+          overwrite: false,
+        },
+        (error, result) => {
+          if (error || !result) {
+            reject(error ?? new Error('Image upload failed.'));
+            return;
+          }
+          resolve(result.secure_url);
+        },
+      ).end(buffer);
+    });
+  }
+
+  private async deleteFromCloudinary(imageUrl: string) {
+    const match =
+      /^https:\/\/res\.cloudinary\.com\/([^/]+)\/image\/upload\/v\d+\/(rekolta\/products\/[0-9a-f-]{36})\.(?:jpg|jpeg|png|webp)$/i.exec(imageUrl);
+
+    if (match && match[1] === process.env.CLOUDINARY_CLOUD_NAME) {
+      const result = await this.getCloudinary().uploader.destroy(match[2], {
+        resource_type: 'image',
+        invalidate: true,
+      });
+      if (result.result !== 'ok' && result.result !== 'not found') {
+        throw new Error('Cloudinary image deletion failed.');
+      }
+    }
+  }
+
 
  // PUBLIC: Get all available products with their categories
   async findAll() {
@@ -465,6 +518,26 @@ include: {
       );
     }
 
+    if (process.env.NODE_ENV === 'production') {
+      const imageUrl = await this.uploadToCloudinary(buffer);
+
+      try {
+        return await this.prisma.product_images.create({
+          data: {
+            product_listing_id: productId,
+            image_url: imageUrl,
+            sort_order: existingImages.length,
+            is_cover: existingImages.length === 0,
+          },
+        });
+      } catch (error) {
+        await this.deleteFromCloudinary(imageUrl).catch(() => {
+          console.warn('Cloudinary image cleanup failed.');
+        });
+        throw error;
+      }
+    }
+
     const filename = `${randomUUID()}.${extension}`;
 
     const uploadDirectory = join(
@@ -541,6 +614,12 @@ include: {
           if (error.code !== 'ENOENT') console.warn('Image file cleanup failed:', error.code);
         });
     }
+    if (process.env.NODE_ENV === 'production') {
+      await this.deleteFromCloudinary(imageUrl).catch(() => {
+        console.warn('Cloudinary image cleanup failed.');
+      });
+    }
+
     return { message: 'Image removed successfully.' };
   }
 }
